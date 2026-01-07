@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "public"."Tenant" ALTER COLUMN "name" DROP NOT NULL,
+ALTER COLUMN "dbUrl" DROP NOT NULL;

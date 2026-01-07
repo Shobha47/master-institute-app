@@ -1,0 +1,373 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../prisma-client/generated/tenant"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL") // Will be overridden dynamically
+}
+
+model ClientAdmin {
+  id            String   @id @default(uuid())
+  name          String
+  email         String   @unique
+  password      String
+  instituteName String
+  customDomain  String? // Optional: e.g., "vcinmotion.com"
+  createdAt     DateTime @default(now())
+  role          UserRole @default(ADMIN) // 👈 Add this
+
+  courses           Course[]
+  students          Student[]
+  studentCourses    StudentCourse[]
+  feeStructures     FeeStructure[]
+  studentFees       StudentFee[]
+  stationeryIssues  StationeryIssue[]
+  attendanceRecords AttendanceRecord[]
+  studentTasks      StudentTask[]
+  studentTests      StudentTest[]
+  courseCompletions CourseCompletion[]
+  certificates      Certificate[]
+  enquiries         Enquiry[]          @relation("AdminToEnquiries")
+  notifications     Notification[] // ✅ Reverse relation
+}
+
+model Enquiry {
+  id          String     @id @default(uuid())
+  name        String
+  contact     String
+  email       String?
+  course      String
+  source      String
+  leadStatus  LeadStatus @default(WARM)
+  followUps   FollowUp[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  isConverted Boolean    @default(false)
+  student     Student?   @relation("EnquiryToStudent", fields: [studentId], references: [id])
+  studentId   Int?       @unique // Converted to student
+
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation("AdminToEnquiries", fields: [clientAdminId], references: [id])
+}
+
+model FollowUp {
+  id             String         @id @default(uuid())
+  enquiry        Enquiry        @relation(fields: [enquiryId], references: [id])
+  enquiryId      String
+  scheduledAt    DateTime?
+  doneAt         DateTime?
+  remark         String
+  createdAt      DateTime       @default(now())
+  followUpStatus FollowUpStatus @default(PENDING)
+
+  // ✅ Reverse relation only — no fields/references here
+  notification Notification?
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  message   String
+  seen      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  followUpId String?   @unique
+  followUp   FollowUp? @relation(fields: [followUpId], references: [id])
+
+  paymentId Int?        @unique
+  payment   StudentFee? @relation(fields: [paymentId], references: [id])
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model Student {
+  id                 Int                @id @default(autoincrement())
+  serialNumber       Int                @unique // ✅ New field
+  studentCode        String             @unique
+  fullName           String
+  fatherName         String
+  motherName         String
+  photoUrl           String?
+  contactNumber      String
+  parentsContact     String
+  email              String?
+  residentialAddress String?
+  permenantAddress   String?
+  dob                String
+  gender             String
+  religion           String?
+  idProofType        String?
+  idProofNumber      String?
+  admissionDate      DateTime
+  enquiry            Enquiry?           @relation("EnquiryToStudent") // This is the back-relation, optional
+  studentCourses     StudentCourse[]
+  feeStructures      FeeStructure[] // <-- Add this line to fix the relation error
+  feeRecords         StudentFee[]
+  attendance         AttendanceRecord[]
+  tasks              StudentTask[]
+  tests              StudentTest[]
+  completions        CourseCompletion[]
+  stationery         StationeryIssue[]
+  certificates       Certificate[]
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model Course {
+  id                Int                @id @default(autoincrement())
+  name              String
+  durationWeeks     Int
+  description       String?
+  batches           Batch[]
+  studentCourses    StudentCourse[]
+  feeStructures     FeeStructure[]
+  stationery        StationeryIssue[]
+  studentFees       StudentFee[]
+  attendanceRecords AttendanceRecord[]
+  studentTasks      StudentTask[]
+  studentTests      StudentTest[]
+  certificates      Certificate[]
+
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model Batch {
+  id        Int             @id @default(autoincrement())
+  name      String
+  course    Course          @relation(fields: [courseId], references: [id])
+  courseId  Int
+  faculty   Faculty         @relation(fields: [facultyId], references: [id])
+  facultyId Int
+  startTime String
+  endTime   String
+  days      String
+  students  StudentCourse[]
+}
+
+model Faculty {
+  id             Int                @id @default(autoincrement())
+  name           String
+  email          String
+  contactNumber  String
+  joiningDate    DateTime
+  batches        Batch[]
+  studentCourses StudentCourse[]
+  attendance     AttendanceRecord[]
+  tasks          StudentTask[]      @relation("FacultyTasks")
+}
+
+model StudentCourse {
+  id            Int                @id @default(autoincrement())
+  student       Student            @relation(fields: [studentId], references: [id])
+  studentId     Int
+  course        Course             @relation(fields: [courseId], references: [id])
+  courseId      Int
+  startDate     DateTime
+  endDate       DateTime
+  studentCode   String
+  faculty       Faculty?           @relation(fields: [facultyId], references: [id])
+  facultyId     Int?
+  batch         Batch?             @relation(fields: [batchId], references: [id])
+  batchId       Int?
+  internalNotes String?
+  status        String
+  completions   CourseCompletion[]
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model FeeStructure {
+  id          Int         @id @default(autoincrement())
+  student     Student     @relation(fields: [studentId], references: [id])
+  studentId   Int
+  course      Course      @relation(fields: [courseId], references: [id])
+  courseId    Int
+  totalAmount Float
+  paymentType PaymentType
+
+  studentFees StudentFee[] @relation("StudentFeeToFeeStructure")
+
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+
+  @@unique([studentId, courseId]) // ensure one FeeStructure per student-course combo
+}
+
+model StudentFee {
+  id            Int           @id @default(autoincrement())
+  student       Student       @relation(fields: [studentId], references: [id])
+  studentId     Int
+  course        Course        @relation(fields: [courseId], references: [id])
+  courseId      Int
+  dueDate       DateTime
+  amountDue     Float
+  amountPaid    Float
+  paymentDate   DateTime?
+  paymentMode   PaymentMode
+  receiptNo     String        @unique
+  paymentStatus PaymentStatus @default(PENDING)
+
+  feeStructure FeeStructure? @relation("StudentFeeToFeeStructure", fields: [studentId, courseId], references: [studentId, courseId])
+
+  // ✅ Reverse relation only — no fields/references here
+  notification Notification?
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model StationeryItem {
+  id                Int               @id @default(autoincrement())
+  name              String
+  quantityAvailable Int
+  stationeryIssues  StationeryIssue[]
+}
+
+model StationeryIssue {
+  id        Int            @id @default(autoincrement())
+  student   Student        @relation(fields: [studentId], references: [id])
+  studentId Int
+  course    Course         @relation(fields: [courseId], references: [id])
+  courseId  Int
+  item      StationeryItem @relation(fields: [itemId], references: [id])
+  itemId    Int
+  issueDate DateTime
+  quantity  Int
+  remarks   String?
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model AttendanceRecord {
+  id        Int      @id @default(autoincrement())
+  student   Student  @relation(fields: [studentId], references: [id])
+  studentId Int
+  course    Course   @relation(fields: [courseId], references: [id])
+  courseId  Int
+  date      DateTime
+  present   Boolean
+  markedBy  Faculty  @relation(fields: [facultyId], references: [id])
+  facultyId Int
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model StudentTask {
+  id             Int      @id @default(autoincrement())
+  student        Student  @relation(fields: [studentId], references: [id])
+  studentId      Int
+  course         Course   @relation(fields: [courseId], references: [id])
+  courseId       Int
+  assignedDate   DateTime
+  dueDate        DateTime
+  description    String
+  status         String
+  facultyRemarks String?
+  grade          String?
+
+  faculty   Faculty? @relation("FacultyTasks", fields: [facultyId], references: [id])
+  facultyId Int?
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model StudentTest {
+  id            Int      @id @default(autoincrement())
+  student       Student  @relation(fields: [studentId], references: [id])
+  studentId     Int
+  course        Course   @relation(fields: [courseId], references: [id])
+  courseId      Int
+  testName      String
+  testDate      DateTime
+  totalMarks    Int
+  marksObtained Int
+  grade         String
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model CourseCompletion {
+  id              Int           @id @default(autoincrement())
+  studentCourse   StudentCourse @relation(fields: [studentCourseId], references: [id])
+  studentCourseId Int
+  student         Student       @relation(fields: [studentId], references: [id])
+  studentId       Int
+  completionDate  DateTime
+  feedback        String?
+  remarks         String?
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+model Certificate {
+  id             Int      @id @default(autoincrement())
+  student        Student  @relation(fields: [studentId], references: [id])
+  studentId      Int
+  course         Course   @relation(fields: [courseId], references: [id])
+  courseId       Int
+  issueDate      DateTime
+  certificateUrl String
+
+  // ✅ Required relation to ClientAdmin
+  clientAdminId String
+  clientAdmin   ClientAdmin @relation(fields: [clientAdminId], references: [id])
+}
+
+enum LeadStatus {
+  HOT
+  WARM
+  COLD
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  MISSED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum PaymentType {
+  ONE_TIME
+  INSTALLMENT
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  OTHER
+}
+
+enum UserRole {
+  ADMIN
+  FRONT_DESK
+  FACULTY
+  ACCOUNTANT
+  VIEW_ONLY
+}
